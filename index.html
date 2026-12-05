@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Tamil AI Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0b141a; color: #e9edef; display: flex; flex-direction: column; height: 100vh; }
+    header { background: #202c33; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a3942; }
+    .profile { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: #00a884; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; color: #111b21; }
+    .status { font-size: 12px; color: #8696a0; }
+    .settings-btn { background: none; border: 1px solid #3b4a54; color: #e9edef; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    #chat-box { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: #0b141a; }
+    .msg { max-width: 80%; padding: 10px 14px; border-radius: 10px; font-size: 15px; line-height: 1.4; word-wrap: break-word; }
+    .user { background: #005c4b; align-self: flex-end; border-top-right-radius: 0; }
+    .bot { background: #202c33; align-self: flex-start; border-top-left-radius: 0; }
+    .input-area { background: #202c33; padding: 10px; display: flex; gap: 8px; }
+    input[type="text"] { flex: 1; background: #2a3942; border: none; color: #e9edef; padding: 12px 15px; border-radius: 24px; outline: none; font-size: 15px; }
+    button.send { background: #00a884; border: none; color: #111b21; font-weight: bold; padding: 0 20px; border-radius: 24px; cursor: pointer; }
+    
+    /* Settings Modal */
+    #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 16px; }
+    .modal-content { background: #202c33; padding: 20px; border-radius: 12px; width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-content label { font-size: 13px; color: #8696a0; }
+    .modal-content input, .modal-content textarea { width: 100%; background: #2a3942; border: 1px solid #3b4a54; color: #fff; padding: 8px; border-radius: 6px; margin-top: 4px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="profile">
+      <div class="avatar">K</div>
+      <div>
+        <div id="bot-name" style="font-weight: 600;">Kavya (Local)</div>
+        <div class="status" id="status-text">Online • Local Model</div>
+      </div>
+    </div>
+    <button class="settings-btn" onclick="openSettings()">⚙️ Settings</button>
+  </header>
+
+  <div id="chat-box"></div>
+
+  <div class="input-area">
+    <input type="text" id="user-input" placeholder="Message type pannu..." onkeypress="if(event.key==='Enter') sendMessage()" />
+    <button class="send" onclick="sendMessage()">Send</button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal">
+    <div class="modal-content">
+      <h3>Local Server Settings</h3>
+      <div>
+        <label>Local API Endpoint (Ollama / LM Studio)</label>
+        <input type="text" id="api-url" value="http://localhost:11434/v1/chat/completions" />
+      </div>
+      <div>
+        <label>Model Name (e.g., dolphin-llama3, qwen2.5)</label>
+        <input type="text" id="model-name" value="dolphin-llama3" />
+      </div>
+      <div>
+        <label>Character Persona (System Prompt)</label>
+        <textarea id="sys-prompt" rows="4">You are a 22-year-old Tamil girl from Chennai. You speak naturally in Tanglish (Tamil written in English letters mixed with casual English). You are bold, flirty, expressive, and casual like texting on WhatsApp. Never act like an AI.</textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="settings-btn" onclick="clearChat()">Clear Chat</button>
+        <button class="send" style="padding: 8px 16px;" onclick="saveSettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById('chat-box');
+    const userInput = document.getElementById('user-input');
+    const statusText = document.getElementById('status-text');
+
+    let config = JSON.parse(localStorage.getItem('local_ai_cfg')) || {
+      apiUrl: 'http://localhost:11434/v1/chat/completions',
+      model: 'dolphin-llama3',
+      sysPrompt: 'You are a 22-year-old Tamil girl from Chennai. You speak naturally in Tanglish (Tamil written in English letters mixed with casual English). You are bold, flirty, expressive, and casual like texting on WhatsApp. Never act like an AI.'
+    };
+
+    let history = JSON.parse(localStorage.getItem('local_ai_history')) || [];
+
+    function renderChat() {
+      chatBox.innerHTML = '';
+      history.forEach(msg => {
+        const div = document.createElement('div');
+        div.className = `msg ${msg.role === 'user' ? 'user' : 'bot'}`;
+        div.innerText = msg.content;
+        chatBox.appendChild(div);
+      });
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      history.push({ role: 'user', content: text });
+      userInput.value = '';
+      renderChat();
+      statusText.innerText = 'typing...';
+
+      try {
+        const messages = [{ role: 'system', content: config.sysPrompt }, ...history];
+        const res = await fetch(config.apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: config.model,
+            messages: messages,
+            temperature: 0.85
+          })
+        });
+
+        const data = await res.json();
+        const reply = data.choices[0].message.content;
+
+        history.push({ role: 'assistant', content: reply });
+        localStorage.setItem('local_ai_history', JSON.stringify(history));
+        renderChat();
+      } catch (err) {
+        history.push({ role: 'assistant', content: '⚠️ Local server connect aagala. Ollama/LM Studio run aagutha nu check pannu!' });
+        renderChat();
+      } finally {
+        statusText.innerText = 'Online • Local Model';
+      }
+    }
+
+    function openSettings() {
+      document.getElementById('api-url').value = config.apiUrl;
+      document.getElementById('model-name').value = config.model;
+      document.getElementById('sys-prompt').value = config.sysPrompt;
+      document.getElementById('modal').style.display = 'flex';
+    }
+
+    function saveSettings() {
+      config.apiUrl = document.getElementById('api-url').value.trim();
+      config.model = document.getElementById('model-name').value.trim();
+      config.sysPrompt = document.getElementById('sys-prompt').value.trim();
+      localStorage.setItem('local_ai_cfg', JSON.stringify(config));
+      document.getElementById('modal').style.display = 'none';
+    }
+
+    function clearChat() {
+      history = [];
+      localStorage.removeItem('local_ai_history');
+      renderChat();
+      document.getElementById('modal').style.display = 'none';
+    }
+
+    renderChat();
+  </script>
+</body>
+</html>
