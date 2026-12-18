@@ -468,3 +468,62 @@
   </script>
 </body>
 </html>
+    async function sendMessage() {
+      const text = promptInput.value.trim();
+      if (!text) return;
+
+      const cleanKey = (config.apiKey || "").trim();
+      if (!cleanKey) {
+        alert("API Key empty-aa irukku! Settings-la poi unga real key-a paste pannunga.");
+        openSettings();
+        return;
+      }
+
+      messages.push({ role: "user", content: text, time: getTime() });
+      promptInput.value = "";
+      sendBtn.disabled = true;
+      botStatus.textContent = "typing...";
+      botStatus.classList.add("typing");
+      renderMessages();
+
+      const apiMessages = (config.systemPrompt ? [{ role: "system", content: config.systemPrompt }] : [])
+        .concat(messages.map(m => ({ role: m.role, content: m.content })));
+
+      try {
+        const res = await fetch(config.baseUrl.replace(/\/+$/, "") + "/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + cleanKey,
+            "HTTP-Referer": "https://localhost",
+            "X-Title": "WhatsApp AI Chat"
+          },
+          body: JSON.stringify({
+            model: config.modelName.trim(),
+            messages: apiMessages,
+            temperature: 0.85,
+            stream: false
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error((data.error && data.error.message) ? data.error.message : ("HTTP " + res.status));
+        }
+
+        const reply = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content)
+          ? data.choices[0].message.content
+          : "No response.";
+
+        messages.push({ role: "assistant", content: reply, time: getTime() });
+        safeSet("wa_chat_history", JSON.stringify(messages));
+      } catch (err) {
+        messages.push({ role: "assistant", content: "Error: " + err.message, time: getTime() });
+      } finally {
+        sendBtn.disabled = false;
+        botStatus.textContent = "online";
+        botStatus.classList.remove("typing");
+        renderMessages();
+      }
+    }
+    
