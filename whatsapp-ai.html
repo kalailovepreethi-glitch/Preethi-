@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WhatsApp AI Chat</title>
+  <style>
+    :root {
+      --bg-wallpaper: #0b141a;
+      --header-bg: #202c33;
+      --bubble-user: #005c4b;
+      --bubble-ai: #202c33;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --accent: #00a884;
+      --tick-blue: #53bdeb;
+      --border: #2a3942;
+      --danger: #f15c6d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-wallpaper);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Fixed Top Header */
+    .header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 60px;
+      padding: 0 12px;
+      background: var(--header-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 100;
+      border-bottom: 1px solid #182229;
+    }
+    .profile { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700; font-size: 17px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .info { display: flex; flex-direction: column; }
+    .name { font-size: 16px; font-weight: 600; color: var(--text); line-height: 1.2; }
+    .status { font-size: 12px; color: var(--muted); }
+    .status.typing { color: var(--accent); font-weight: 500; }
+
+    .header-actions { display: flex; gap: 6px; }
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 18px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .icon-btn:active { background: #2a3942; }
+
+    /* Fixed Scrollable Chat Box */
+    .chat-box {
+      position: fixed;
+      top: 60px;
+      bottom: 66px;
+      left: 0; right: 0;
+      overflow-y: auto;
+      padding: 12px 10px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      -webkit-overflow-scrolling: touch;
+      background-color: var(--bg-wallpaper);
+      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0);
+      background-size: 20px 20px;
+    }
+
+    .date-pill {
+      align-self: center;
+      background: #182229;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 4px 12px;
+      border-radius: 8px;
+      margin: 4px 0 6px;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 7px 10px 6px;
+      border-radius: 10px;
+      font-size: 14.5px;
+      line-height: 1.4;
+      word-wrap: break-word;
+      white-space: pre-wrap;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.25);
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--bubble-user);
+      border-top-right-radius: 2px;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--bubble-ai);
+      border-top-left-radius: 2px;
+    }
+    .msg.error {
+      align-self: flex-start;
+      background: #2b181c;
+      border: 1px solid rgba(241, 92, 109, 0.4);
+      color: #ffb4bd;
+    }
+    .meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      font-size: 10.5px;
+      color: rgba(233, 237, 239, 0.65);
+      margin-top: 3px;
+    }
+    .ticks { color: var(--tick-blue); font-size: 11px; letter-spacing: -1px; }
+
+    /* Fixed Bottom Input Bar */
+    .input-area {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 66px;
+      padding: 8px;
+      background: var(--bg-wallpaper);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 100;
+    }
+    .input-pill {
+      flex: 1;
+      height: 46px;
+      background: #2a3942;
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+    }
+    .input-pill input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+    }
+    .input-pill input::placeholder { color: var(--muted); }
+    .send-btn {
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .send-btn:disabled { opacity: 0.5; }
+
+    /* Settings Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--header-bg);
+      border: 1px solid var(--border);
+      padding: 18px;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 400px;
+      max-height: 90vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .modal h3 { font-size: 16px; color: var(--text); }
+    .hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field textarea, .field select {
+      width: 100%;
+      background: #111b21;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-save {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="profile">
+      <div class="avatar" id="botAvatar">A</div>
+      <div class="info">
+        <div class="name" id="botTitle">AI Assistant</div>
+        <div class="status" id="botStatus">online</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="openSettings()">Settings</button>
+      <button class="icon-btn" onclick="resetChat()">Clear</button>
+    </div>
+  </div>
+
+  <!-- Chat Area -->
+  <div class="chat-box" id="chatBox"></div>
+
+  <!-- Bottom Input Bar -->
+  <div class="input-area">
+    <div class="input-pill">
+      <input type="text" id="promptInput" placeholder="Message" autocomplete="off" />
+    </div>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()">&#10148;</button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal">
+      <h3>Chat & OpenRouter Settings</h3>
+      <div class="field">
+        <label>Bot Name</label>
+        <input type="text" id="botName" placeholder="AI Assistant" />
+      </div>
+      <div class="field">
+        <label>OpenRouter API Key (sk-or-v1-...)</label>
+        <input type="password" id="apiKey" placeholder="sk-or-v1-..." />
+      </div>
+      <div class="field">
+        <label>Model (Free Models Ready)</label>
+        <select id="modelPreset" onchange="applyPreset()">
+          <option value="meta-llama/llama-3.2-3b-instruct:free">Llama 3.2 3B (Free - Fast)</option>
+          <option value="google/gemma-2-9b-it:free">Gemma 2 9B (Free)</option>
+          <option value="mistralai/mistral-7b-instruct:free">Mistral 7B (Free)</option>
+          <option value="custom">Custom Model Slug...</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>MODEL_NAME</label>
+        <input type="text" id="modelName" placeholder="meta-llama/llama-3.2-3b-instruct:free" />
+      </div>
+      <div class="field">
+        <label>SYSTEM_PROMPT</label>
+        <textarea id="systemPrompt" rows="3"></textarea>
+      </div>
+      <div class="hint">
+        Note: Indha file-a eppovum <b>Chrome browser</b>-la open pannunga (built-in HTML viewer vendam).
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeSettings()">Cancel</button>
+        <button class="btn btn-save" onclick="saveSettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById("chatBox");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const botStatus = document.getElementById("botStatus");
+    const botTitle = document.getElementById("botTitle");
+    const botAvatar = document.getElementById("botAvatar");
+
+    const STORAGE_KEY_HIST = "wa_ai_v2_history";
+    const STORAGE_KEY_CFG = "wa_ai_v2_config";
+
+    function safeGet(k, f) { try { return localStorage.getItem(k) || f; } catch (e) { return f; } }
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function safeRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+    let messages = [];
+    try { messages = JSON.parse(safeGet(STORAGE_KEY_HIST, "[]")); } catch (e) { messages = []; }
+
+    let config = {
+      botName: "AI Assistant",
+      apiKey: "",
+      baseUrl: "https://openrouter.ai/api/v1",
+      modelName: "meta-llama/llama-3.2-3b-instruct:free",
+      systemPrompt: "You are a friendly, natural companion chatting on WhatsApp. Reply primarily in casual everyday Tamil written in English letters (Tanglish), mixing simple English words naturally. Keep replies short, warm, and conversational like a real friend texting back."
+    };
+    try {
+      const saved = JSON.parse(safeGet(STORAGE_KEY_CFG, "{}"));
+      config = Object.assign(config, saved);
+    } catch (e) {}
+
+    function applyHeader() {
+      const name = (config.botName || "AI Assistant").trim();
+      botTitle.textContent = name;
+      botAvatar.textContent = name.charAt(0).toUpperCase();
+    }
+
+    function getTime() {
+      const now = new Date();
+      let h = now.getHours();
+      const m = String(now.getMinutes()).padStart(2, "0");
+      const ampm = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return h + ":" + m + " " + ampm;
+    }
+
+    function applyPreset() {
+      const val = document.getElementById("modelPreset").value;
+      if (val !== "custom") {
+        document.getElementById("modelName").value = val;
+      }
+    }
+
+    function openSettings() {
+      document.getElementById("botName").value = config.botName || "";
+      document.getElementById("apiKey").value = config.apiKey || "";
+      document.getElementById("modelName").value = config.modelName || "meta-llama/llama-3.2-3b-instruct:free";
+      document.getElementById("systemPrompt").value = config.systemPrompt || "";
+
+      const preset = document.getElementById("modelPreset");
+      const exists = Array.from(preset.options).some(o => o.value === config.modelName);
+      preset.value = exists ? config.modelName : "custom";
+
+      document.getElementById("settingsModal").classList.add("open");
+    }
+
+    function closeSettings() {
+      document.getElementById("settingsModal").classList.remove("open");
+    }
+
+    function saveSettings() {
+      const enteredKey = document.getElementById("apiKey").value.trim();
+      if (enteredKey && !enteredKey.startsWith("sk-or-")) {
+        alert("Warning: OpenRouter key 'sk-or-v1-' nu start aaganum. Neenga vera site key potrukkinga nu check pannunga.");
+      }
+
+      config = {
+        botName: document.getElementById("botName").value.trim() || "AI Assistant",
+        apiKey: enteredKey,
+        baseUrl: "https://openrouter.ai/api/v1",
+        modelName: document.getElementById("modelName").value.trim() || "meta-llama/llama-3.2-3b-instruct:free",
+        systemPrompt: document.getElementById("systemPrompt").value.trim()
+      };
+      safeSet(STORAGE_KEY_CFG, JSON.stringify(config));
+      applyHeader();
+      closeSettings();
+    }
+
+    function renderMessages() {
+      chatBox.innerHTML = "";
+      const pill = document.createElement("div");
+      pill.className = "date-pill";
+      pill.textContent = "TODAY";
+      chatBox.appendChild(pill);
+
+      messages.forEach(m => {
+        const bubble = document.createElement("div");
+        bubble.className = "msg " + (m.isError ? "error" : m.role);
+
+        const textNode = document.createElement("div");
+        textNode.textContent = m.content;
+        bubble.appendChild(textNode);
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const timeSpan = document.createElement("span");
+        timeSpan.textContent = m.time || "";
+        meta.appendChild(timeSpan);
+
+        if (m.role === "user") {
+          const tick = document.createElement("span");
+          tick.className = "ticks";
+          tick.textContent = "✓✓";
+          meta.appendChild(tick);
+        }
+
+        bubble.appendChild(meta);
+        chatBox.appendChild(bubble);
+      });
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function resetChat() {
+      messages = [];
+      safeRemove(STORAGE_KEY_HIST);
+      renderMessages();
+    }
+
+    promptInput.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    async function sendMessage() {
+      const text = promptInput.value.trim();
+      if (!text) return;
+
+      const cleanKey = (config.apiKey || "").trim();
+      if (!cleanKey) {
+        alert("First Settings-la unga OpenRouter API Key (sk-or-v1-...) paste panni Save pannunga.");
+        openSettings();
+        return;
+      }
+
+      messages.push({ role: "user", content: text, time: getTime() });
+      promptInput.value = "";
+      sendBtn.disabled = true;
+      botStatus.textContent = "typing...";
+      botStatus.classList.add("typing");
+      renderMessages();
+
+      const validHistory = messages
+        .filter(m => !m.isError)
+        .map(m => ({ role: m.role, content: m.content }));
+
+      const apiMessages = (config.systemPrompt ? [{ role: "system", content: config.systemPrompt }] : [])
+        .concat(validHistory);
+
+      try {
+        const res = await fetch(config.baseUrl + "/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + cleanKey,
+            "HTTP-Referer": "https://localhost",
+            "X-Title": "WhatsApp AI Chat"
+          },
+          body: JSON.stringify({
+            model: config.modelName.trim(),
+            messages: apiMessages,
+            temperature: 0.85,
+            stream: false
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error((data.error && data.error.message) ? data.error.message : ("HTTP " + res.status));
+        }
+
+        const reply = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content)
+          ? data.choices[0].message.content
+          : "No response.";
+
+        messages.push({ role: "assistant", content: reply, time: getTime() });
+        safeSet(STORAGE_KEY_HIST, JSON.stringify(messages));
+      } catch (err) {
+        messages.push({ role: "assistant", content: "Error: " + err.message, time: getTime(), isError: true });
+      } finally {
+        sendBtn.disabled = false;
+        botStatus.textContent = "online";
+        botStatus.classList.remove("typing");
+        renderMessages();
+      }
+    }
+
+    applyHeader();
+    renderMessages();
+  </script>
+</body>
+</html>
